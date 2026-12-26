@@ -7,6 +7,7 @@
 #include <PPPoELayer.h>
 #include <EthLayer.h>
 #include <PayloadLayer.h>
+#include "VlanLayer.h"
 #include <EndianPortable.h>
 #include <IcmpV6Layer.h>
 #include <NdpLayer.h>
@@ -48,6 +49,19 @@ public:
         this->init(static_cast<uint16_t>(tagType), recValue, recValueLen);
     }
 };
+
+static void addEthernetLayers(pcpp::Packet &packet, const pcpp::MacAddress &source_mac,
+                              const pcpp::MacAddress &target_mac, uint16_t ether_type,
+                              PacketBuilder::VlanId vlan_id) {
+    if (vlan_id && *vlan_id > 4094) {
+        throw std::invalid_argument("VLAN ID must be between 0 and 4094");
+    }
+
+    packet.addLayer(new pcpp::EthLayer(source_mac, target_mac, vlan_id ? PCPP_ETHERTYPE_VLAN : ether_type), true);
+    if (vlan_id) {
+        packet.addLayer(new pcpp::VlanLayer(static_cast<uint16_t>(*vlan_id), false, 0, ether_type), true);
+    }
+}
 
 uint16_t p16be(uint64_t val) {
     return htobe16(static_cast<uint16_t>(val & 0xffff));
@@ -107,15 +121,13 @@ void PacketBuilder::hexPrint(const pcpp::Packet &packet) {
 }
 
 pcpp::Packet PacketBuilder::lcpEchoReply(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
-                                         uint16_t session, uint8_t id, uint32_t magic_number) {
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, PCPP_ETHERTYPE_PPPOES);
+                                         uint16_t session, uint8_t id, uint32_t magic_number, VlanId vlan_id) {
+    pcpp::Packet packet;
+    addEthernetLayers(packet, source_mac, target_mac, PCPP_ETHERTYPE_PPPOES, vlan_id);
     auto *pppoeLayer = new pcpp::PPPoESessionLayer(1, 1, session, PCPP_PPP_LCP);
 
     magic_number = htole32(magic_number);
     auto *lcpEchoReply = buildPPPLayer(pppoeLayer, ECHO_REPLY, id, (uint8_t * ) & magic_number, sizeof(uint32_t));
-
-    pcpp::Packet packet;
-    packet.addLayer(ether, true);
     packet.addLayer(pppoeLayer, true);
     packet.addLayer(lcpEchoReply, true);
     hexdump(packet);
@@ -124,69 +136,69 @@ pcpp::Packet PacketBuilder::lcpEchoReply(const pcpp::MacAddress &source_mac, con
 
 pcpp::Packet PacketBuilder::pado(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
                                  const uint8_t *ac_cookie, size_t ac_cookie_len,
-                                 const uint8_t *host_uniq, size_t host_uniq_len) {
+                                 const uint8_t *host_uniq, size_t host_uniq_len, VlanId vlan_id) {
     pcpp::Packet packet;
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, PCPP_ETHERTYPE_PPPOED);
+    addEthernetLayers(packet, source_mac, target_mac, PCPP_ETHERTYPE_PPPOED, vlan_id);
     auto *pppoeLayer = new pcpp::PPPoEDiscoveryLayer(1, 1, pcpp::PPPoELayer::PPPOE_CODE_PADO, 0);
     pppoeLayer->addTag(MyPPPoETagBuilder{pcpp::PPPoEDiscoveryLayer::PPPOE_TAG_AC_COOKIE, ac_cookie, ac_cookie_len});
     pppoeLayer->addTag(MyPPPoETagBuilder{pcpp::PPPoEDiscoveryLayer::PPPOE_TAG_HOST_UNIQ, host_uniq, host_uniq_len});
-    packet.addLayer(ether, true);
     packet.addLayer(pppoeLayer, true);
     hexdump(packet);
     return packet;
 }
 
 pcpp::Packet PacketBuilder::pads(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
-                                 const uint8_t *host_uniq, size_t host_uniq_len) {
+                                 const uint8_t *host_uniq, size_t host_uniq_len, VlanId vlan_id) {
     pcpp::Packet packet;
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, PCPP_ETHERTYPE_PPPOED);
+    addEthernetLayers(packet, source_mac, target_mac, PCPP_ETHERTYPE_PPPOED, vlan_id);
     auto *pppoeLayer = new pcpp::PPPoEDiscoveryLayer(1, 1, pcpp::PPPoELayer::PPPOE_CODE_PADS, SESSION_ID);
     pppoeLayer->addTag(MyPPPoETagBuilder{pcpp::PPPoEDiscoveryLayer::PPPOE_TAG_HOST_UNIQ, host_uniq, host_uniq_len});
 
-    packet.addLayer(ether, true);
     packet.addLayer(pppoeLayer, true);
     hexdump(packet);
     return packet;
 }
 
-pcpp::Packet PacketBuilder::padt(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac) {
+pcpp::Packet PacketBuilder::padt(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
+                                 VlanId vlan_id) {
     pcpp::Packet packet;
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, PCPP_ETHERTYPE_PPPOED);
+    addEthernetLayers(packet, source_mac, target_mac, PCPP_ETHERTYPE_PPPOED, vlan_id);
     auto *pppoeLayer = new pcpp::PPPoEDiscoveryLayer(1, 1, pcpp::PPPoELayer::PPPOE_CODE_PADT, SESSION_ID);
 
-    packet.addLayer(ether, true);
     packet.addLayer(pppoeLayer, true);
     hexdump(packet);
     return packet;
 }
 
-pcpp::Packet PacketBuilder::lcpRequest(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac) {
+pcpp::Packet PacketBuilder::lcpRequest(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
+                                       VlanId vlan_id) {
     pcpp::Packet packet;
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, PCPP_ETHERTYPE_PPPOES);
+    addEthernetLayers(packet, source_mac, target_mac, PCPP_ETHERTYPE_PPPOES, vlan_id);
     auto *pppoeLayer = new pcpp::PPPoESessionLayer(1, 1, SESSION_ID, PCPP_PPP_LCP);
     auto *pppLayer = buildPPPLayer(pppoeLayer, CONF_REQ, LCP_ID, nullptr, 0);
-    packet.addLayer(ether, true);
     packet.addLayer(pppoeLayer, true);
     packet.addLayer(pppLayer, true);
     hexdump(packet);
     return packet;
 }
 
-pcpp::Packet PacketBuilder::lcpAck(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac, uint8_t id) {
+pcpp::Packet PacketBuilder::lcpAck(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
+                                   uint8_t id, VlanId vlan_id) {
     pcpp::Packet packet;
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, PCPP_ETHERTYPE_PPPOES);
+    addEthernetLayers(packet, source_mac, target_mac, PCPP_ETHERTYPE_PPPOES, vlan_id);
     auto *pppoeLayer = new pcpp::PPPoESessionLayer(1, 1, SESSION_ID, PCPP_PPP_LCP);
     auto *pppLayer = buildPPPLayer(pppoeLayer, CONF_ACK, id, nullptr, 0);
 
-    packet.addLayer(ether, true);
     packet.addLayer(pppoeLayer, true);
     packet.addLayer(pppLayer, true);
     hexdump(packet);
     return packet;
 }
 
-pcpp::Packet PacketBuilder::ipcpRequest(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac) {
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, PCPP_ETHERTYPE_PPPOES);
+pcpp::Packet PacketBuilder::ipcpRequest(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
+                                        VlanId vlan_id) {
+    pcpp::Packet packet;
+    addEthernetLayers(packet, source_mac, target_mac, PCPP_ETHERTYPE_PPPOES, vlan_id);
     auto *pppoeLayer = new pcpp::PPPoESessionLayer(1, 1, SESSION_ID, PCPP_PPP_IPCP);
 
     std::vector<uint8_t> data(6);
@@ -197,18 +209,16 @@ pcpp::Packet PacketBuilder::ipcpRequest(const pcpp::MacAddress &source_mac, cons
         data[i + 2] = (ip >> (i * 8)) & 0xFF;
     }
     pcpp::PayloadLayer *pppLayer = buildPPPLayer(pppoeLayer, CONF_REQ, IPCP_ID, data.data(), data.size());
-
-    pcpp::Packet packet;
-    packet.addLayer(ether, true);
     packet.addLayer(pppoeLayer, true);
     packet.addLayer(pppLayer, true);
     hexdump(packet);
     return packet;
 }
 
-pcpp::Packet
-PacketBuilder::ipcpNak(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac, uint8_t id) {
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, PCPP_ETHERTYPE_PPPOES);
+pcpp::Packet PacketBuilder::ipcpNak(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
+                                    uint8_t id, VlanId vlan_id) {
+    pcpp::Packet packet;
+    addEthernetLayers(packet, source_mac, target_mac, PCPP_ETHERTYPE_PPPOES, vlan_id);
     auto *pppoeLayer = new pcpp::PPPoESessionLayer(1, 1, SESSION_ID, PCPP_PPP_IPCP);
 
     std::vector<uint8_t> data(6);
@@ -219,9 +229,6 @@ PacketBuilder::ipcpNak(const pcpp::MacAddress &source_mac, const pcpp::MacAddres
         data[i + 2] = (ip >> (i * 8)) & 0xFF;
     }
     pcpp::PayloadLayer *pppLayer = buildPPPLayer(pppoeLayer, CONF_NAK, id, data.data(), data.size());
-
-    pcpp::Packet packet;
-    packet.addLayer(ether, true);
     packet.addLayer(pppoeLayer, true);
     packet.addLayer(pppLayer, true);
     hexdump(packet);
@@ -229,13 +236,11 @@ PacketBuilder::ipcpNak(const pcpp::MacAddress &source_mac, const pcpp::MacAddres
 }
 
 pcpp::Packet PacketBuilder::ipcpAck(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac, uint8_t id,
-                                    const uint8_t *option, size_t option_len) {
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, PCPP_ETHERTYPE_PPPOES);
+                                    const uint8_t *option, size_t option_len, VlanId vlan_id) {
+    pcpp::Packet packet;
+    addEthernetLayers(packet, source_mac, target_mac, PCPP_ETHERTYPE_PPPOES, vlan_id);
     auto *pppoeLayer = new pcpp::PPPoESessionLayer(1, 1, SESSION_ID, PCPP_PPP_IPCP);
     pcpp::PayloadLayer *pppLayer = buildPPPLayer(pppoeLayer, CONF_ACK, id, option, option_len);
-
-    pcpp::Packet packet;
-    packet.addLayer(ether, true);
     packet.addLayer(pppoeLayer, true);
     packet.addLayer(pppLayer, true);
     hexdump(packet);
@@ -243,14 +248,14 @@ pcpp::Packet PacketBuilder::ipcpAck(const pcpp::MacAddress &source_mac, const pc
 }
 
 pcpp::Packet PacketBuilder::icmpv6Echo(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
-                                       const pcpp::IPv6Address &source_ipv6, const pcpp::IPv6Address &target_ipv6) {
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, PCPP_ETHERTYPE_PPPOES);
+                                       const pcpp::IPv6Address &source_ipv6, const pcpp::IPv6Address &target_ipv6,
+                                       VlanId vlan_id) {
+    pcpp::Packet packet;
+    addEthernetLayers(packet, source_mac, target_mac, PCPP_ETHERTYPE_IPV6, vlan_id);
     auto *ipv6Layer = new pcpp::IPv6Layer(source_ipv6, target_ipv6);
     ipv6Layer->getIPv6Header()->hopLimit = 0x40;
     auto *echoRequestLayer = new pcpp::ICMPv6EchoLayer(pcpp::ICMPv6EchoLayer::REQUEST, 0, 0, nullptr, 0);
 
-    pcpp::Packet packet;
-    packet.addLayer(ether, true);
     packet.addLayer(ipv6Layer, true);
     packet.addLayer(echoRequestLayer, true);
     packet.computeCalculateFields();
@@ -259,13 +264,13 @@ pcpp::Packet PacketBuilder::icmpv6Echo(const pcpp::MacAddress &source_mac, const
 }
 
 pcpp::Packet PacketBuilder::icmpv6Na(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
-                                     const pcpp::IPv6Address &source_ipv6, const pcpp::IPv6Address &target_ipv6) {
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, PCPP_ETHERTYPE_PPPOES);
+                                     const pcpp::IPv6Address &source_ipv6, const pcpp::IPv6Address &target_ipv6,
+                                     VlanId vlan_id) {
+    pcpp::Packet packet;
+    addEthernetLayers(packet, source_mac, target_mac, PCPP_ETHERTYPE_IPV6, vlan_id);
     auto *ipv6Layer = new pcpp::IPv6Layer(source_ipv6, target_ipv6);
     ipv6Layer->getIPv6Header()->hopLimit = 0xFF;
     auto *ndpLayer = new pcpp::NDPNeighborAdvertisementLayer(0, source_ipv6, source_mac, true, true, true);
-    pcpp::Packet packet;
-    packet.addLayer(ether, true);
     packet.addLayer(ipv6Layer, true);
     packet.addLayer(ndpLayer, true);
     packet.computeCalculateFields();
@@ -273,25 +278,24 @@ pcpp::Packet PacketBuilder::icmpv6Na(const pcpp::MacAddress &source_mac, const p
     return packet;
 }
 
-pcpp::Packet PacketBuilder::pinCpu0(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac) {
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, ETHERTYPE_PPPOE);
+pcpp::Packet PacketBuilder::pinCpu0(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
+                                     VlanId vlan_id) {
     pcpp::Packet packet;
-    packet.addLayer(ether, true);
+    addEthernetLayers(packet, source_mac, target_mac, ETHERTYPE_PPPOE, vlan_id);
     hexdump(packet);
     return packet;
 }
 
 pcpp::Packet PacketBuilder::maliciousLcp(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
-                                         const uint8_t *overflow, size_t overflow_len) {
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, ETHERTYPE_PPPOE);
+                                         const uint8_t *overflow, size_t overflow_len, VlanId vlan_id) {
+    pcpp::Packet packet;
+    addEthernetLayers(packet, source_mac, target_mac, ETHERTYPE_PPPOE, vlan_id);
     auto *pppoeLayer = new pcpp::PPPoESessionLayer(1, 1, SESSION_ID, PCPP_PPP_LCP);
     auto *pppLayer = buildPPPLayer(pppoeLayer, CONF_REQ, LCP_ID, TARGET_SIZE);
     std::vector<uint8_t> ppp_data(TARGET_SIZE - 4, 'A');
     auto *pppDataLayer = buildPPPLCPOptionLayer(pppoeLayer, ppp_data.data(), ppp_data.size());
     auto *overflowLayer = buildPPPLCPOptionLayer(pppoeLayer, overflow, overflow_len);
 
-    pcpp::Packet packet;
-    packet.addLayer(ether, true);
     packet.addLayer(pppoeLayer, true);
     packet.addLayer(pppLayer, true);
     packet.addLayer(pppDataLayer, true);
@@ -300,28 +304,37 @@ pcpp::Packet PacketBuilder::maliciousLcp(const pcpp::MacAddress &source_mac, con
     return packet;
 }
 
-pcpp::Packet PacketBuilder::lcpTerminate(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac) {
-    auto *ether = new pcpp::EthLayer(source_mac, target_mac, ETHERTYPE_PPPOE);
+pcpp::Packet PacketBuilder::lcpTerminate(const pcpp::MacAddress &source_mac, const pcpp::MacAddress &target_mac,
+                                         VlanId vlan_id) {
+    pcpp::Packet packet;
+    addEthernetLayers(packet, source_mac, target_mac, ETHERTYPE_PPPOE, vlan_id);
     auto *pppoeLayer = new pcpp::PPPoESessionLayer(1, 1, SESSION_ID, PCPP_PPP_LCP);
     auto *pppLayer = buildPPPLayer(pppoeLayer, CONF_TEM, 0, nullptr, 0);
-
-    pcpp::Packet packet;
-    packet.addLayer(ether, true);
     packet.addLayer(pppoeLayer, true);
     packet.addLayer(pppLayer, true);
     hexdump(packet);
     return packet;
 }
 
-pcpp::PPPoESessionLayer *PacketBuilder::getPPPoESessionLayer(const pcpp::Packet &packet, uint16_t pppType) {
+PacketBuilder::VlanId PacketBuilder::getVlanId(const pcpp::Packet &packet) {
+    auto *vlan = packet.getLayerOfType<pcpp::VlanLayer>();
+    if (!vlan) return std::nullopt;
+    return vlan->getVlanID();
+}
+
+pcpp::PPPoESessionLayer *PacketBuilder::getPPPoESessionLayer(const pcpp::Packet &packet, uint16_t pppType,
+                                                             VlanId vlan_id) {
     if (!packet.isPacketOfType(pcpp::PPPoESession)) return nullptr;
+    if (vlan_id && getVlanId(packet) != vlan_id) return nullptr;
     auto *pppLayer = packet.getLayerOfType<pcpp::PPPoESessionLayer>();
     if (pppLayer && pppLayer->getPPPNextProtocol() == pppType) return pppLayer;
     return nullptr;
 }
 
-pcpp::PPPoEDiscoveryLayer *PacketBuilder::getPPPoEDiscoveryLayer(const pcpp::Packet &packet, uint8_t type) {
+pcpp::PPPoEDiscoveryLayer *PacketBuilder::getPPPoEDiscoveryLayer(const pcpp::Packet &packet, uint8_t type,
+                                                                 VlanId vlan_id) {
     if (!packet.isPacketOfType(pcpp::PPPoEDiscovery)) return nullptr;
+    if (vlan_id && getVlanId(packet) != vlan_id) return nullptr;
     auto *layer = packet.getLayerOfType<pcpp::PPPoEDiscoveryLayer>();
     if (layer && layer->getPPPoEHeader()->code == type) return layer;
     return nullptr;

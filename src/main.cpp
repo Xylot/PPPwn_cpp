@@ -158,6 +158,7 @@ int main(int argc, char *argv[]) {
     int wait_after_pin = 1;
     int groom_delay = 4;
     int buffer_size = 0;
+    int vlan_id = 0;
     bool retry = false;
     bool no_wait_padi = false;
     bool web_page = false;
@@ -180,6 +181,8 @@ int main(int argc, char *argv[]) {
             integer("1-4097", groom_delay), \
             "PCAP buffer size in bytes, less than 100 indicates default value (usually 2MB)  (default: 0)" %
             option("-bs", "--buffer-size") & integer("bytes", buffer_size), \
+            "The PS4's VLAN ID  (default: 0)" %
+            option("-vid", "--vlan-id") & integer("bytes", buffer_size), \
             "SPRAY_NUM is definitely a variable. Enter in hex OR decimal. (Default: 0x1000 / 4096)" %
             option("-sn", "--spray-num") & value("size", spray_num_str), \
             "PIN_NUM also does something, though i have no idea what. Enter in hex OR decimal. (Default: 0x1000 or 4096)" %
@@ -251,6 +254,7 @@ int main(int argc, char *argv[]) {
     exploit->setWaitAfterPin(wait_after_pin);
     exploit->setAutoRetry(retry);
     exploit->setRealSleep(real_sleep);
+    exploit->setVlanID(vlan_id);
 
     if (web_page) {
         web = std::make_shared<WebPage>(exploit);
