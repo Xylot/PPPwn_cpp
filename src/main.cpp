@@ -182,7 +182,7 @@ int main(int argc, char *argv[]) {
             "PCAP buffer size in bytes, less than 100 indicates default value (usually 2MB)  (default: 0)" %
             option("-bs", "--buffer-size") & integer("bytes", buffer_size), \
             "The PS4's VLAN ID  (default: 0)" %
-            option("-vid", "--vlan-id") & integer("bytes", buffer_size), \
+            option("-vid", "--vlan-id") & integer("bytes", vlan_id), \
             "SPRAY_NUM is definitely a variable. Enter in hex OR decimal. (Default: 0x1000 / 4096)" %
             option("-sn", "--spray-num") & value("size", spray_num_str), \
             "PIN_NUM also does something, though i have no idea what. Enter in hex OR decimal. (Default: 0x1000 or 4096)" %
@@ -226,7 +226,7 @@ int main(int argc, char *argv[]) {
               << " real_sleep=" << (real_sleep ? "on" : "off") << " ipv6=" << SOURCE_IPV6
               << std::endl;
 
-    std::cout << "[+] NUM args: SPRAY num=" << spray_num << " PIN num=" << pin_num << " CORRUPT num=" << corrupt_num << std::endl;
+    std::cout << "[+] NUM args: SPRAY num=" << spray_num << " PIN num=" << pin_num << " CORRUPT num=" << corrupt_num << " VLANID num=" << vlan_id << std::endl;
 
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, signal_handler);
